@@ -1,0 +1,32 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Code checkout karna
+        uses: actions/checkout@v4
+
+      - name: Java 17 setup karna
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Gradle setup karna (wrapper ki zaroorat nahi)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: APK build karna (debug)
+        run: gradle assembleDebug
+
+      - name: Built APK ko upload karna (download ke liye)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ApkAnalyzer-debug-apk
+          path: app/build/outputs/apk/debug/*.apk

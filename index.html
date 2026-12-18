@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>APK Analyzer — browser mein hi</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root{
+    --bg:#0d1117;
+    --panel:#141b22;
+    --border:#242c36;
+    --text:#c9d1d9;
+    --dim:#7d8590;
+    --accent:#3fb950;
+    --accent-dim:#2a6e34;
+    --warn:#d29922;
+    --danger:#f85149;
+    --mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Courier New', monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    color-scheme: dark;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--sans);
+    padding-top:env(safe-area-inset-top,0px);
+    padding-bottom:env(safe-area-inset-bottom,0px);
+  }
+  .wrap{
+    max-width:760px;
+    margin:0 auto;
+    padding:28px 20px 60px;
+  }
+  header{
+    margin-bottom:24px;
+  }
+  header .tag{
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--accent);
+    letter-spacing:0.02em;
+  }
+  h1{
+    font-size:26px;
+    line-height:1.25;
+    margin:6px 0 8px;
+    font-weight:650;
+  }
+  header p{
+    color:var(--dim);
+    font-size:14.5px;
+    line-height:1.5;
+    margin:0;
+  }
+
+  .dropzone{
+    margin-top:24px;
+    border:1.5px dashed var(--border);
+    border-radius:10px;
+    padding:36px 20px;
+    text-align:center;
+    cursor:pointer;
+    transition:border-color .15s ease, background .15s ease;
+  }
+  .dropzone:hover, .dropzone.drag{
+    border-color:var(--accent-dim);
+    background:#101820;
+  }
+  .dropzone .big{
+    font-size:15px;
+    color:var(--text);
+  }
+  .dropzone .small{
+    font-size:13px;
+    color:var(--dim);
+    margin-top:6px;
+  }
+  input[type=file]{ display:none; }
+
+  .status{
+    font-family:var(--mono);
+    font-size:13px;
+    color:var(--dim);
+    margin-top:14px;
+    min-height:18px;
+  }
+  .status.active{ color:var(--accent); }
+  .status.error{ color:var(--danger); }
+
+  section.results{ display:none; margin-top:28px; }
+  section.results.show{ display:block; }
+
+  .card{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:18px 20px;
+    margin-bottom:16px;
+  }
+  .card h2{
+    font-size:13px;
+    text-transform:none;
+    letter-spacing:0.01em;
+    color:var(--dim);
+    margin:0 0 12px;
+    font-weight:600;
+  }
+  .summary-grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:10px 18px;
+  }
+  .summary-grid div b{
+    display:block;
+    font-family:var(--mono);
+    font-size:15px;
+    color:var(--text);
+  }
+  .summary-grid div span{
+    font-size:12px;
+    color:var(--dim);
+  }
+
+  .chip-row{ display:flex; flex-wrap:wrap; gap:7px; }
+  .chip{
+    font-family:var(--mono);
+    font-size:12px;
+    background:#1b232c;
+    border:1px solid var(--border);
+    color:var(--text);
+    padding:4px 9px;
+    border-radius:6px;
+  }
+
+  details.finding{
+    border-top:1px solid var(--border);
+    padding:12px 0;
+  }
+  details.finding:first-of-type{ border-top:none; padding-top:2px; }
+  details.finding summary{
+    cursor:pointer;
+    list-style:none;
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+  details.finding summary::-webkit-details-marker{ display:none; }
+  details.finding summary .arrow{
+    color:var(--dim);
+    font-size:12px;
+    transition:transform .12s ease;
+  }
+  details.finding[open] summary .arrow{ transform:rotate(90deg); }
+  details.finding summary .label{
+    font-size:14.5px;
+    font-weight:600;
+  }
+  details.finding summary .count{
+    margin-left:auto;
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--dim);
+  }
+  details.finding .desc{
+    font-size:12.5px;
+    color:var(--dim);
+    margin:8px 0 10px 22px;
+    line-height:1.5;
+  }
+  details.finding ul{
+    margin:0 0 0 22px;
+    padding:0 0 0 16px;
+    max-height:260px;
+    overflow-y:auto;
+  }
+  details.finding li{
+    font-family:var(--mono);
+    font-size:12.5px;
+    color:var(--text);
+    margin-bottom:5px;
+    word-break:break-all;
+  }
+  .empty-note{
+    font-size:13px;
+    color:var(--dim);
+    padding:6px 0 2px;
+  }
+
+  .classlist{
+    max-height:320px;
+    overflow-y:auto;
+    border-top:1px solid var(--border);
+    margin-top:8px;
+  }
+  .classlist .row{
+    display:flex;
+    gap:10px;
+    align-items:baseline;
+    padding:8px 0;
+    border-bottom:1px solid var(--border);
+  }
+  .classlist .row .name{
+    font-family:var(--mono);
+    font-size:12.5px;
+    word-break:break-all;
+  }
+  .classlist .row .tags{
+    margin-left:auto;
+    display:flex;
+    gap:5px;
+    flex-shrink:0;
+  }
+  .classlist .row .tags span{
+    font-size:11px;
+    background:#1b232c;
+    border:1px solid var(--border);
+    padding:2px 6px;
+    border-radius:5px;
+    white-space:nowrap;
+  }
+
+  footer{
+    margin-top:30px;
+    font-size:12px;
+    color:var(--dim);
+    line-height:1.6;
+  }
+  footer a{ color:var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="tag">// client-side apk analyzer</div>
+    <h1>APK ke andar kya chal raha hai, yeh dekhein — sab kuch aapke phone mein hi hota hai</h1>
+    <p>APK file yahan daalein. Koi upload kahin nahi jata — sara kaam aapke browser ke andar hota hai. Yeh tool APK se class names, permissions aur keyword-based signals (login, dashboard, protection code, waghera) nikalta hai.</p>
+  </header>
+
+  <div class="dropzone" id="dropzone">
+    <div class="big">APK file yahan tap karke chunein, ya yahan drop karein</div>
+    <div class="small">.apk file — kuch bhi upload nahi hota, sab yahin process hota hai</div>
+    <input type="file" id="fileInput" accept=".apk" />
+  </div>
+  <div class="status" id="status"></div>
+
+  <section class="results" id="results">
+
+    <div class="card">
+      <h2>Summary</h2>
+      <div class="summary-grid" id="summaryGrid"></div>
+    </div>
+
+    <div class="card">
+      <h2>Manifest se mili jaankari</h2>
+      <div id="manifestInfo"></div>
+    </div>
+
+    <div class="card">
+      <h2>Keyword se tag ki gayi cheezein</h2>
+      <div id="findings"></div>
+    </div>
+
+    <div class="card">
+      <h2>Class list (APK ke andar mili sari classes)</h2>
+      <div class="classlist" id="classList"></div>
+    </div>
+
+  </section>
+
+  <footer>
+    Note: yeh tool full Java source code reconstruct nahi karta (woh sirf desktop tools jaise JADX kar sakte hain).
+    Yeh APK ke andar ki raw strings aur class names padh kar unhe keyword se tag karta hai — iska matlab kabhi kabhi
+    galat ya chhuta hua result bhi ho sakta hai, khaaskar jab app obfuscated ho. Sirf apni khud ki ya permission wali APK par istemal karein.
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  const CATEGORIES = [
+    { key:"login", label:"🔑 Login", desc:"Login/authentication se juda hua.", words:["login","signin","sign_in","authenticate","password","username"] },
+    { key:"dashboard", label:"🏠 Dashboard", desc:"Home/Dashboard screen se juda hua.", words:["dashboard","homeactivity","mainactivity"] },
+    { key:"root", label:"🛡 Root Detection", desc:"Device root hai ya nahi, yeh check karne wala code.", words:["isrooted","rootbeer","/system/bin/su","test-keys","magisk"] },
+    { key:"ssl", label:"🔒 SSL Pinning", desc:"Network security / certificate check se juda.", words:["certificatepinner","x509trustmanager","checkservertrusted"] },
+    { key:"license", label:"📋 License/Signature Check", desc:"App ki apni signature ya license verify karne wala code.", words:["getpackageinfo","get_signatures","signingcertificatehistory"] },
+    { key:"antidebug", label:"🚫 Anti-Debug", desc:"Debugger attach hai ya nahi, yeh check karne wala code.", words:["isdebuggerconnected","debug.waitfordebugger"] },
+    { key:"emulator", label:"📱 Emulator Check", desc:"App emulator par chal rahi hai ya nahi, yeh check karta code.", words:["goldfish","genymotion","build.fingerprint","ranchu"] },
+    { key:"network", label:"🌐 Network", desc:"Internet/API calls se juda code.", words:["httpurlconnection","okhttpclient","retrofit",".com/api","https://"] },
+    { key:"fileaccess", label:"📁 File Access", desc:"Device par file padhne/likhne wala code.", words:["openfileinput","openfileoutput","assets.open"] },
+  ];
+
+  const dropzone = document.getElementById('dropzone');
+  const fileInput = document.getElementById('fileInput');
+  const statusEl = document.getElementById('status');
+  const resultsEl = document.getElementById('results');
+
+  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag'); });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
+  dropzone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropzone.classList.remove('drag');
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', e => {
+    if (e.target.files && e.target.files[0]) handleFile(e.target.files[0]);
+  });
+
+  function setStatus(text, cls){
+    statusEl.textContent = text;
+    statusEl.className = 'status' + (cls ? ' ' + cls : '');
+  }
+
+  // ASCII aur UTF-16LE dono tarah ki printable strings nikalna, bilkul
+  // Unix "strings" command jaisa — koi binary-format parsing nahi, bas
+  // printable byte-runs dhoondhna. Yeh DEX aur AXML dono par kaam karta hai
+  // kyunki dono ke andar class-names/permissions/text cleartext hote hain.
+  function extractStrings(bytes, minLen){
+    minLen = minLen || 5;
+    const out = [];
+
+    // ASCII pass
+    let cur = [];
+    for (let i = 0; i < bytes.length; i++){
+      const b = bytes[i];
+      if (b >= 0x20 && b <= 0x7e){
+        cur.push(b);
+      } else {
+        if (cur.length >= minLen) out.push(String.fromCharCode.apply(null, cur));
+        cur = [];
+      }
+    }
+    if (cur.length >= minLen) out.push(String.fromCharCode.apply(null, cur));
+
+    // UTF-16LE pass (AndroidManifest.xml mostly isi format mein hoti hai)
+    cur = [];
+    for (let i = 0; i + 1 < bytes.length; i += 2){
+      const lo = bytes[i], hi = bytes[i+1];
+      if (hi === 0x00 && lo >= 0x20 && lo <= 0x7e){
+        cur.push(lo);
+      } else {
+        if (cur.length >= minLen) out.push(String.fromCharCode.apply(null, cur));
+        cur = [];
+      }
+    }
+    if (cur.length >= minLen) out.push(String.fromCharCode.apply(null, cur));
+
+    return out;
+  }
+
+  function uniq(arr){ return Array.from(new Set(arr)); }
+
+  function tagString(str, categories){
+    const lower = str.toLowerCase();
+    const tags = [];
+    for (const cat of categories){
+      if (cat.words.some(w => lower.includes(w))) tags.push(cat);
+    }
+    return tags;
+  }
+
+  async function handleFile(file){
+    resultsEl.classList.remove('show');
+    setStatus('APK padhi ja rahi hai...', 'active');
+
+    try{
+      const buf = await file.arrayBuffer();
+      const zip = await JSZip.loadAsync(buf);
+
+      const fileNames = Object.keys(zip.files);
+      const dexNames = fileNames.filter(n => /^classes\d*\.dex$/.test(n));
+      const hasManifest = fileNames.includes('AndroidManifest.xml');
+
+      setStatus('Strings nikali ja rahi hain (' + dexNames.length + ' dex file mili)...', 'active');
+
+      let allDexStrings = [];
+      for (const name of dexNames){
+        const data = await zip.files[name].async('uint8array');
+        allDexStrings = allDexStrings.concat(extractStrings(data, 5));
+      }
+      allDexStrings = uniq(allDexStrings);
+
+      let manifestStrings = [];
+      if (hasManifest){
+        const data = await zip.files['AndroidManifest.xml'].async('uint8array');
+        manifestStrings = uniq(extractStrings(data, 5));
+      }
+
+      // Class descriptors: DEX type descriptors jaise "Lcom/example/LoginActivity;"
+      const classDescriptors = uniq(
+        allDexStrings.filter(s => /^L[A-Za-z0-9_$\/]+;$/.test(s))
+      ).map(s => s.slice(1, -1).replace(/\//g, '.').replace(/\$.*$/, m => m)); // dotted form
+
+      // Permissions
+      const permissions = uniq(
+        manifestStrings.filter(s => /^android\.permission\.[A-Z_0-9]+$/.test(s))
+      );
+
+      // Launcher-activity best guess: MAIN/LAUNCHER ke aas-paas
+      // ek Activity-jaisa naam dhoondna (purely heuristic)
+      const launcherCandidates = uniq(
+        manifestStrings.filter(s => /Activity$/.test(s) && s.includes('.'))
+      );
+      const hasMain = manifestStrings.some(s => s.includes('android.intent.action.MAIN'));
+      const hasLauncher = manifestStrings.some(s => s.includes('android.intent.category.LAUNCHER'));
+
+      // Package-jaisa naam (sabse chhota common-looking dotted identifier)
+      const packageGuess = uniq(
+        manifestStrings.filter(s => /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$/.test(s) && !s.startsWith('android.') && !s.startsWith('java.'))
+      ).sort((a,b)=>a.length-b.length)[0] || null;
+
+      // Keyword tagging
+      const allStringsForTagging = uniq(allDexStrings.concat(manifestStrings));
+      const findings = {};
+      for (const cat of CATEGORIES) findings[cat.key] = [];
+      for (const s of allStringsForTagging){
+        const tags = tagString(s, CATEGORIES);
+        for (const t of tags) findings[t.key].push(s);
+      }
+      for (const key in findings) findings[key] = uniq(findings[key]).slice(0, 150);
+
+      // Class list ko bhi tag karna (apne naam ke basis par)
+      const taggedClasses = classDescriptors.map(c => ({
+        name: c,
+        tags: tagString(c, CATEGORIES)
+      })).sort((a,b) => (b.tags.length - a.tags.length) || a.name.localeCompare(b.name));
+
+      renderResults({
+        fileName: file.name,
+        fileSize: file.size,
+        totalFiles: fileNames.length,
+        dexCount: dexNames.length,
+        classCount: classDescriptors.length,
+        permissions,
+        packageGuess,
+        hasMain, hasLauncher,
+        launcherCandidates,
+        findings,
+        taggedClasses
+      });
+
+      setStatus('Mukammal — ' + classDescriptors.length + ' classes mili.', 'active');
+
+    } catch(err){
+      console.error(err);
+      setStatus('Error: file padhi nahi ja saki. (' + err.message + ')', 'error');
+    }
+  }
+
+  function fmtSize(bytes){
+    if (bytes > 1024*1024) return (bytes/1024/1024).toFixed(1) + ' MB';
+    return Math.round(bytes/1024) + ' KB';
+  }
+
+  function renderResults(r){
+    document.getElementById('summaryGrid').innerHTML = `
+      <div><b>${escapeHtml(r.fileName)}</b><span>File naam</span></div>
+      <div><b>${fmtSize(r.fileSize)}</b><span>Size</span></div>
+      <div><b>${r.totalFiles}</b><span>Andar kul files</span></div>
+      <div><b>${r.dexCount}</b><span>DEX files (multidex)</span></div>
+      <div><b>${r.classCount}</b><span>Mili hui classes</span></div>
+      <div><b>${r.permissions.length}</b><span>Permissions</span></div>
+    `;
+
+    const mi = document.getElementById('manifestInfo');
+    let miHtml = '';
+    if (r.packageGuess){
+      miHtml += `<p style="font-size:13px;color:var(--dim);margin:0 0 10px;">Package (best guess): <span style="font-family:var(--mono);color:var(--text);">${escapeHtml(r.packageGuess)}</span></p>`;
+    }
+    miHtml += `<p style="font-size:13px;color:var(--dim);margin:0 0 10px;">
+      MAIN action mili: <b style="color:${r.hasMain?'var(--accent)':'var(--dim)'}">${r.hasMain?'Haan':'Nahi'}</b> &nbsp;•&nbsp;
+      LAUNCHER category mili: <b style="color:${r.hasLauncher?'var(--accent)':'var(--dim)'}">${r.hasLauncher?'Haan':'Nahi'}</b>
+    </p>`;
+    if (r.launcherCandidates.length){
+      miHtml += `<p style="font-size:12.5px;color:var(--dim);margin:0 0 6px;">Pehli khulne wali Activity ho sakti hai inme se koi ek (sirf anumaan):</p>`;
+      miHtml += `<div class="chip-row">` + r.launcherCandidates.slice(0,8).map(c => `<span class="chip">${escapeHtml(c)}</span>`).join('') + `</div>`;
+    }
+    if (r.permissions.length){
+      miHtml += `<p style="font-size:12.5px;color:var(--dim);margin:14px 0 6px;">Permissions:</p>`;
+      miHtml += `<div class="chip-row">` + r.permissions.map(p => `<span class="chip">${escapeHtml(p.replace('android.permission.',''))}</span>`).join('') + `</div>`;
+    }
+    mi.innerHTML = miHtml || '<p class="empty-note">Manifest se kuch nahi mila.</p>';
+
+    const findingsEl = document.getElementById('findings');
+    findingsEl.innerHTML = CATEGORIES.map(cat => {
+      const items = r.findings[cat.key] || [];
+      return `
+        <details class="finding">
+          <summary>
+            <span class="arrow">▶</span>
+            <span class="label">${cat.label}</span>
+            <span class="count">${items.length} mila</span>
+          </summary>
+          <div class="desc">${cat.desc}</div>
+          ${items.length
+            ? `<ul>${items.slice(0,40).map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul>`
+            : `<div class="empty-note" style="margin-left:22px;">Kuch nahi mila.</div>`}
+        </details>
+      `;
+    }).join('');
+
+    const classListEl = document.getElementById('classList');
+    if (r.taggedClasses.length){
+      classListEl.innerHTML = r.taggedClasses.slice(0, 500).map(c => `
+        <div class="row">
+          <span class="name">${escapeHtml(c.name)}</span>
+          <span class="tags">${c.tags.map(t => `<span>${t.label}</span>`).join('')}</span>
+        </div>
+      `).join('');
+    } else {
+      classListEl.innerHTML = '<div class="empty-note" style="padding:10px 0;">Koi class nahi mili.</div>';
+    }
+
+    resultsEl.classList.add('show');
+  }
+
+  function escapeHtml(s){
+    return String(s)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+})();
+</script>
+</body>
+</html>
